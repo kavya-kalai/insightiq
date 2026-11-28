@@ -55,10 +55,15 @@ def register_user(
                 if auth_res and auth_res.user:
                     user_id = str(auth_res.user.id)
             except Exception as exc:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"Registration failed: {str(exc)}",
-                )
+                err_msg = str(exc).lower()
+                # Rate limit hit — fall through and create local-only account
+                if "rate" in err_msg or "over_email_send_rate_limit" in err_msg:
+                    pass  # will use local user_id and SQLite only
+                else:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail=f"Registration failed: {str(exc)}",
+                    )
 
     user_profile = db.create_user_profile(
         user_id=user_id,
@@ -98,6 +103,7 @@ def login_user(
     user = db.get_user_by_email(email)
 
     # Try Supabase cloud auth if configured
+    supabase_succeeded = False
     if is_supabase_configured():
         supabase = get_supabase_client()
         if supabase:
@@ -121,11 +127,13 @@ def login_user(
                         expires_in=auth_res.session.expires_in or 3600,
                         user=UserProfileResponse(**profile),
                     )
-            except Exception:
-                raise HTTPException(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail="Invalid email or password.",
-                )
+            except Exception as supabase_exc:
+                err_msg = str(supabase_exc).lower()
+                # Wrong password confirmed by Supabase → no point trying local
+                if "invalid login credentials" in err_msg and user and user.get("password_hash"):
+                    # Still try local — user may exist locally but not in Supabase
+                    pass
+                # For all other errors (rate limit, network, etc.) fall through to local
 
     # Local authentication fallback
     if not user or not user.get("password_hash"):
