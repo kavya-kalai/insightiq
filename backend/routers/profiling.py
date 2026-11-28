@@ -1,7 +1,8 @@
-"""Data Profiling & Health Scoring Router."""
+"""Data Profiling & Health Scoring Router backed by DatabaseRepository."""
 
 from fastapi import APIRouter, Depends
-from backend.dependencies import get_dataset_manager
+from backend.dependencies import get_dataset_manager, get_db_repo
+from backend.db.repository import DatabaseRepository
 from backend.schemas import (
     ColumnProfileResponse,
     DataHealthReportResponse,
@@ -16,9 +17,11 @@ router = APIRouter(prefix="/datasets", tags=["Profiling & Data Health"])
 
 @router.get("/{dataset_id}/profile", response_model=DataHealthReportResponse)
 def get_data_health_report(
+    dataset_id: str,
     manager: DatasetVersionManager = Depends(get_dataset_manager),
+    db: DatabaseRepository = Depends(get_db_repo),
 ) -> DataHealthReportResponse:
-    """Generate comprehensive Data Health Report with transparent 0-100 score."""
+    """Generate comprehensive Data Health Report with transparent 0-100 score and persist to database."""
     active_v = manager.get_active_version()
     report = profile_dataset(active_v.df, dataset_name=active_v.name)
     sb = report.score
@@ -67,7 +70,7 @@ def get_data_health_report(
         deductions=deductions,
     )
 
-    return DataHealthReportResponse(
+    report_response = DataHealthReportResponse(
         dataset_name=report.dataset_name,
         version_id=active_v.version_id,
         total_rows=report.total_rows,
@@ -79,3 +82,15 @@ def get_data_health_report(
         top_issues=report.top_issues,
         columns=col_profiles,
     )
+
+    # Persist quality report to database
+    try:
+        db.save_quality_report(
+            dataset_id=dataset_id,
+            version_id=active_v.version_id,
+            report_data=report_response.model_dump(),
+        )
+    except Exception:
+        pass
+
+    return report_response

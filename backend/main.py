@@ -7,7 +7,7 @@ from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from backend.config import settings
-from backend.routers import analyst, cleaning, datasets, eda, health, profiling
+from backend.routers import analyst, cleaning, compliance, datasets, eda, health, profiling, projects
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
@@ -87,6 +87,9 @@ app.include_router(profiling.router, prefix=settings.API_PREFIX)
 app.include_router(cleaning.router, prefix=settings.API_PREFIX)
 app.include_router(eda.router, prefix=settings.API_PREFIX)
 app.include_router(analyst.router, prefix=settings.API_PREFIX)
+app.include_router(projects.router, prefix=settings.API_PREFIX)
+app.include_router(compliance.router, prefix=settings.API_PREFIX)
+
 
 
 if __name__ == "__main__":

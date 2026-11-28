@@ -1,10 +1,11 @@
-"""Dataset management and upload router."""
+"""Dataset management and upload router backed by DatabaseRepository."""
 
 import io
 import uuid
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from backend.config import settings
-from backend.dependencies import dataset_store, get_dataset_manager
+from backend.dependencies import get_dataset_manager, get_db_repo
+from backend.db.repository import DatabaseRepository
 from backend.schemas import (
     DatasetSummary,
     DatasetUploadResponse,
@@ -18,19 +19,23 @@ router = APIRouter(prefix="/datasets", tags=["Datasets"])
 
 
 @router.get("", response_model=list[DatasetSummary])
-def list_datasets() -> list[DatasetSummary]:
+def list_datasets(
+    db: DatabaseRepository = Depends(get_db_repo)
+) -> list[DatasetSummary]:
     """List all available datasets in the workspace."""
-    raw_list = dataset_store.list_all()
+    raw_list = db.list_datasets()
     return [DatasetSummary(**item) for item in raw_list]
 
 
 @router.post("/upload", response_model=DatasetUploadResponse, status_code=status.HTTP_201_CREATED)
 async def upload_dataset(
     file: UploadFile = File(...),
+    db: DatabaseRepository = Depends(get_db_repo),
 ) -> DatasetUploadResponse:
     """Upload and validate a CSV or Excel dataset.
     
     Enforces extension allowlists, size limits, and robust encoding checks.
+    Persists raw bytes to private storage and metadata to PostgreSQL.
     """
     filename = file.filename or "uploaded_file.csv"
     
@@ -63,12 +68,21 @@ async def upload_dataset(
             detail=f"Parsing error: {'; '.join(ingest_res.errors)}",
         )
 
-    # Create new Dataset Version Manager
+    # Create new Dataset in database & storage
     dataset_id = f"ds_{uuid.uuid4().hex[:8]}"
-    manager = DatasetVersionManager(ingest_res.dataframe, filename)
-    dataset_store.register(dataset_id, manager)
+    db.create_dataset(
+        dataset_id=dataset_id,
+        user_id="00000000-0000-0000-0000-000000000001",
+        name=filename,
+        original_filename=filename,
+        file_bytes=content,
+        df=ingest_res.dataframe,
+        mime_type="text/csv" if ext == ".csv" else "application/vnd.ms-excel",
+    )
 
+    manager = db.get_version_manager(dataset_id)
     active_v = manager.get_active_version()
+
     return DatasetUploadResponse(
         dataset_id=dataset_id,
         name=active_v.name,
@@ -82,26 +96,29 @@ async def upload_dataset(
 
 @router.get("/{dataset_id}/versions", response_model=list[VersionInfo])
 def list_dataset_versions(
-    manager: DatasetVersionManager = Depends(get_dataset_manager),
+    dataset_id: str,
+    db: DatabaseRepository = Depends(get_db_repo),
 ) -> list[VersionInfo]:
-    """Retrieve the full non-destructive version history for a dataset."""
-    versions = manager.list_versions()
+    """Retrieve the full non-destructive version history for a dataset from database."""
+    versions = db.list_dataset_versions(dataset_id)
     return [VersionInfo(**v) for v in versions]
 
 
 @router.post("/{dataset_id}/versions/switch", response_model=VersionInfo)
 def switch_active_version(
+    dataset_id: str,
     payload: SwitchVersionRequest,
-    manager: DatasetVersionManager = Depends(get_dataset_manager),
+    db: DatabaseRepository = Depends(get_db_repo),
 ) -> VersionInfo:
-    """Switch the active version of a dataset."""
+    """Switch the active version of a dataset in the database."""
+    db.switch_active_version(dataset_id, payload.version_id)
+    manager = db.get_version_manager(dataset_id)
     target_v = manager.get_version(payload.version_id)
     if not target_v:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Version '{payload.version_id}' does not exist for this dataset.",
         )
-    manager.active_version_id = payload.version_id
     return VersionInfo(
         version_id=target_v.version_id,
         name=target_v.name,

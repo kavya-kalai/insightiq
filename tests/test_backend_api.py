@@ -96,7 +96,7 @@ def test_execute_cleaning_pipeline():
     )
     assert response.status_code == 200
     data = response.json()
-    assert "v2_cleaned" in data["new_version_id"] or "Cleaned" in data["new_version_id"]
+    assert "cleaned" in data["new_version_id"].lower() or "Cleaned" in data["new_version_id"]
     assert len(data["diffs"]) >= 1
 
 

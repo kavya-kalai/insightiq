@@ -34,5 +34,11 @@ class Settings:
     # Gemini API Key
     GEMINI_API_KEY: str | None = os.getenv("GEMINI_API_KEY")
 
+    # Supabase PostgreSQL & Storage Configuration
+    SUPABASE_URL: str = os.getenv("SUPABASE_URL", "")
+    SUPABASE_KEY: str = os.getenv("SUPABASE_KEY", "")
+    SUPABASE_SERVICE_ROLE_KEY: str = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
+    SUPABASE_STORAGE_BUCKET: str = os.getenv("SUPABASE_STORAGE_BUCKET", "insightiq_datasets")
+
 
 settings = Settings()

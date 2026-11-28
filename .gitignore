@@ -36,6 +36,10 @@ ENV/
 
 # Data & Uploads (protect user data)
 data/uploads/
+data/storage/
+*.db
+*.sqlite
+*.sqlite3
 *.csv.cache
 
 # Testing & Coverage

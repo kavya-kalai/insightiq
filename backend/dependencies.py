@@ -1,67 +1,49 @@
-"""InsightIQ Backend Dependency Injection & Dataset Store.
+"""InsightIQ Backend Dependency Injection & Database-Backed Dataset Store.
 
-Provides dataset version manager retrieval.
+Provides DatasetVersionManager retrieval backed by the unified DatabaseRepository.
 Pre-loads the default dirty sales sample dataset so all endpoints are immediately testable.
 """
 
 from __future__ import annotations
-from pathlib import Path
-from typing import Dict
 from fastapi import HTTPException, status
-import pandas as pd
 from core.cleaner import DatasetVersionManager
-from core.ingestion import load_dataset
-
-ROOT_DIR = Path(__file__).resolve().parent.parent
+from backend.db.repository import DatabaseRepository, repo
 
 
-class DatasetStore:
-    """In-memory dataset storage registry for M1."""
+class DatabaseDatasetStore:
+    """Database-backed dataset store adapter preserving DatasetStore interface."""
 
-    def __init__(self):
-        self._stores: Dict[str, DatasetVersionManager] = {}
-        self._load_default_sample()
-
-    def _load_default_sample(self):
-        sample_path = ROOT_DIR / "data" / "sample" / "sales_data_dirty.csv"
-        if sample_path.exists():
-            res = load_dataset(sample_path)
-            if res.is_valid and res.dataframe is not None:
-                self._stores["default"] = DatasetVersionManager(
-                    res.dataframe, "Dirty Sales Sample"
-                )
+    def __init__(self, repository: DatabaseRepository = repo):
+        self._repo = repository
 
     def get(self, dataset_id: str) -> DatasetVersionManager:
-        if dataset_id not in self._stores:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Dataset with ID '{dataset_id}' not found. Available datasets: {list(self._stores.keys())}",
-            )
-        return self._stores[dataset_id]
+        return self._repo.get_version_manager(dataset_id)
 
     def register(self, dataset_id: str, manager: DatasetVersionManager):
-        self._stores[dataset_id] = manager
+        active_v = manager.get_active_version()
+        csv_bytes = active_v.df.to_csv(index=False).encode("utf-8")
+        self._repo.create_dataset(
+            dataset_id=dataset_id,
+            user_id="00000000-0000-0000-0000-000000000001",
+            name=active_v.name,
+            original_filename=f"{dataset_id}.csv",
+            file_bytes=csv_bytes,
+            df=active_v.df,
+        )
 
     def list_all(self) -> list[dict]:
-        results = []
-        for d_id, mgr in self._stores.items():
-            active_ver = mgr.get_active_version()
-            results.append({
-                "dataset_id": d_id,
-                "name": active_ver.name,
-                "row_count": len(active_ver.df),
-                "col_count": len(active_ver.df.columns),
-                "active_version": active_ver.version_id,
-                "health_score": active_ver.health_score,
-                "created_at": active_ver.created_at,
-            })
-        return results
+        return self._repo.list_datasets()
 
 
-# Global Singleton Store for M1
-dataset_store = DatasetStore()
+# Global Repository-backed Store
+dataset_store = DatabaseDatasetStore(repo)
+
+
+def get_db_repo() -> DatabaseRepository:
+    """FastAPI Dependency for accessing the DatabaseRepository."""
+    return repo
 
 
 def get_dataset_manager(dataset_id: str = "default") -> DatasetVersionManager:
-    """FastAPI Dependency for accessing a dataset's version manager."""
-    return dataset_store.get(dataset_id)
+    """FastAPI Dependency for accessing a dataset's version manager from database."""
+    return repo.get_version_manager(dataset_id)

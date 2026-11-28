@@ -208,3 +208,50 @@ class AnalystQueryResponse(BaseModel):
     figure_json: dict[str, Any] | None = None
     used_fallback: bool = False
     error_message: str | None = None
+
+
+# ------------------------------------------
+# Projects & Workspace Schemas (M2)
+# ------------------------------------------
+class ProjectCreate(BaseModel):
+    name: str = Field(..., min_length=1, max_length=100)
+    description: str = Field(default="", max_length=500)
+
+
+class ProjectResponse(BaseModel):
+    id: str
+    name: str
+    description: str
+    user_id: str
+    dataset_count: int = 0
+    created_at: str
+    updated_at: str
+
+
+# ------------------------------------------
+# Privacy & DPDP Compliance Schemas (M2/M3)
+# ------------------------------------------
+class ConsentRecordCreate(BaseModel):
+    consent_type: Literal["data_processing", "ai_analysis", "analytics_cookies"]
+    granted: bool = True
+
+
+class ConsentRecordResponse(BaseModel):
+    id: str
+    user_id: str
+    consent_type: str
+    granted: bool
+    granted_at: str
+    revoked_at: str | None = None
+
+
+class AuditLogResponse(BaseModel):
+    id: str
+    user_id: str | None = None
+    action: str
+    resource_type: str
+    resource_id: str | None = None
+    details: dict[str, Any] = Field(default_factory=dict)
+    ip_address: str | None = None
+    created_at: str
+

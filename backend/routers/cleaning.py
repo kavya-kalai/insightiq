@@ -1,7 +1,8 @@
-"""Data Cleaning Studio router."""
+"""Data Cleaning Studio router backed by DatabaseRepository."""
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from backend.dependencies import get_dataset_manager
+from backend.dependencies import get_dataset_manager, get_db_repo
+from backend.db.repository import DatabaseRepository
 from backend.schemas import (
     CleaningDiffModel,
     CleaningRecipeModel,
@@ -43,10 +44,12 @@ def get_cleaning_recipes(
 
 @router.post("/{dataset_id}/cleaning/execute", response_model=CleaningResultResponse)
 def execute_cleaning_pipeline(
+    dataset_id: str,
     payload: ExecuteCleaningRequest,
     manager: DatasetVersionManager = Depends(get_dataset_manager),
+    db: DatabaseRepository = Depends(get_db_repo),
 ) -> CleaningResultResponse:
-    """Execute approved cleaning recipes non-destructively and create a new version."""
+    """Execute approved cleaning recipes non-destructively and persist new version to database."""
     active_v = manager.get_active_version()
     report = profile_dataset(active_v.df, dataset_name=active_v.name)
     available_recipes = suggest_cleaning_recipes(report)
@@ -74,13 +77,46 @@ def execute_cleaning_pipeline(
     # Execute non-destructively
     cleaned_df, diffs = apply_cleaning_pipeline(active_v.df, recipes_to_run)
 
-    # Register new immutable version
+    # Register new immutable version in memory manager
     new_version_name = f"Cleaned ({active_v.version_id})"
     new_version = manager.create_new_version(
         new_df=cleaned_df,
         name=new_version_name,
         applied_recipes=recipes_to_run,
         diffs=diffs,
+    )
+
+    diff_summary_dict = {
+        "diff_count": len(diffs),
+        "rows_before": len(active_v.df),
+        "rows_after": len(new_version.df),
+        "actions": [d.action_type for d in diffs],
+    }
+
+    # Persist version to database & storage
+    db.save_version(
+        dataset_id=dataset_id,
+        version_id=new_version.version_id,
+        name=new_version_name,
+        df=new_version.df,
+        parent_version_id=active_v.version_id,
+        diff_summary=diff_summary_dict,
+        recipes_applied=[r.recipe_id for r in recipes_to_run],
+        health_score=new_version.health_score,
+    )
+
+    # Log audit event
+    db.log_audit(
+        user_id=None,
+        action="dataset_clean",
+        resource_type="dataset",
+        resource_id=dataset_id,
+        details={
+            "parent_version": active_v.version_id,
+            "new_version": new_version.version_id,
+            "recipes_count": len(recipes_to_run),
+            "rows_affected": len(active_v.df) - len(new_version.df)
+        }
     )
 
     diff_models = [
