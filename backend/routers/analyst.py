@@ -2,6 +2,7 @@
 
 import json
 from fastapi import APIRouter, Depends, HTTPException, status
+from backend.auth import get_current_user
 from backend.dependencies import get_dataset_manager, get_db_repo
 from backend.db.repository import DatabaseRepository
 from backend.schemas import AnalystQueryRequest, AnalystQueryResponse
@@ -16,6 +17,7 @@ def ask_ai_analyst(
     dataset_id: str,
     payload: AnalystQueryRequest,
     manager: DatasetVersionManager = Depends(get_dataset_manager),
+    current_user: dict = Depends(get_current_user),
     db: DatabaseRepository = Depends(get_db_repo),
 ) -> AnalystQueryResponse:
     """Natural language question to evidence-backed validated computation.
@@ -78,7 +80,7 @@ def ask_ai_analyst(
         db.save_analysis(
             dataset_id=dataset_id,
             version_id=target_version_id,
-            user_id="00000000-0000-0000-0000-000000000001",
+            user_id=current_user["id"],
             question=res.question,
             operation=res.operation,
             intent=res.operation,

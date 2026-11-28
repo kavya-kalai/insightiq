@@ -3,6 +3,7 @@
 import io
 import uuid
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from backend.auth import get_current_user
 from backend.config import settings
 from backend.dependencies import get_dataset_manager, get_db_repo
 from backend.db.repository import DatabaseRepository
@@ -30,6 +31,7 @@ def list_datasets(
 @router.post("/upload", response_model=DatasetUploadResponse, status_code=status.HTTP_201_CREATED)
 async def upload_dataset(
     file: UploadFile = File(...),
+    current_user: dict = Depends(get_current_user),
     db: DatabaseRepository = Depends(get_db_repo),
 ) -> DatasetUploadResponse:
     """Upload and validate a CSV or Excel dataset.
@@ -72,7 +74,7 @@ async def upload_dataset(
     dataset_id = f"ds_{uuid.uuid4().hex[:8]}"
     db.create_dataset(
         dataset_id=dataset_id,
-        user_id="00000000-0000-0000-0000-000000000001",
+        user_id=current_user["id"],
         name=filename,
         original_filename=filename,
         file_bytes=content,

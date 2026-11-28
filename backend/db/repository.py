@@ -61,6 +61,7 @@ class DatabaseRepository:
                     email TEXT NOT NULL,
                     full_name TEXT,
                     avatar_url TEXT,
+                    password_hash TEXT,
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL
                 );
@@ -165,6 +166,12 @@ class DatabaseRepository:
                     FOREIGN KEY(user_id) REFERENCES profiles(id) ON DELETE SET NULL
                 );
             """)
+
+            try:
+                conn.execute("ALTER TABLE profiles ADD COLUMN password_hash TEXT;")
+                conn.commit()
+            except Exception:
+                pass
 
     def _seed_default_dataset(self):
         """Seeds the default dirty sales sample dataset if not already registered."""
@@ -708,6 +715,114 @@ class DatabaseRepository:
                 }
                 for r in rows
             ]
+
+    # -------------------------------------------------------------------------
+    # User Account & DPDP Rights: Data Portability & Erasure
+    # -------------------------------------------------------------------------
+    def create_user_profile(
+        self,
+        user_id: str,
+        email: str,
+        full_name: str = "",
+        password_hash: Optional[str] = None
+    ) -> dict:
+        now = _utc_now()
+        with self._get_connection() as conn:
+            conn.execute(
+                """INSERT OR REPLACE INTO profiles (id, email, full_name, password_hash, created_at, updated_at)
+                   VALUES (?, ?, ?, ?, ?, ?)""",
+                (user_id, email.lower().strip(), full_name, password_hash, now, now)
+            )
+            conn.commit()
+        return {
+            "id": user_id,
+            "email": email.lower().strip(),
+            "full_name": full_name,
+            "avatar_url": None,
+            "created_at": now,
+        }
+
+    def get_user_by_email(self, email: str) -> Optional[dict]:
+        with self._get_connection() as conn:
+            row = conn.execute(
+                "SELECT * FROM profiles WHERE email = ?",
+                (email.lower().strip(),)
+            ).fetchone()
+            return dict(row) if row else None
+
+    def get_user_by_id(self, user_id: str) -> Optional[dict]:
+        with self._get_connection() as conn:
+            row = conn.execute(
+                "SELECT id, email, full_name, avatar_url, created_at, updated_at FROM profiles WHERE id = ?",
+                (user_id,)
+            ).fetchone()
+            return dict(row) if row else None
+
+    def export_user_data(self, user_id: str) -> dict:
+        """DPDP Act Right to Data Portability: exports all user data across all tables."""
+        user = self.get_user_by_id(user_id)
+        if not user:
+            raise HTTPException(status_code=404, detail="User not found.")
+
+        projects = self.list_projects(user_id)
+        datasets = self.list_datasets(user_id)
+        
+        # Gather detailed versions for each dataset
+        detailed_datasets = []
+        for ds in datasets:
+            versions = self.list_dataset_versions(ds["dataset_id"])
+            detailed_datasets.append({**ds, "versions": versions})
+
+        # Gather analyses
+        with self._get_connection() as conn:
+            analysis_rows = conn.execute(
+                "SELECT id, dataset_id, version_id, question, operation, intent, result_json, created_at FROM analyses WHERE user_id = ?",
+                (user_id,)
+            ).fetchall()
+            analyses = [
+                {
+                    "id": a["id"],
+                    "dataset_id": a["dataset_id"],
+                    "version_id": a["version_id"],
+                    "question": a["question"],
+                    "operation": a["operation"],
+                    "result": json.loads(a["result_json"]) if a["result_json"] else {},
+                    "created_at": a["created_at"],
+                }
+                for a in analysis_rows
+            ]
+
+        consents = self.list_consent_records(user_id)
+        logs = self.list_audit_logs(user_id=user_id, limit=100)
+
+        return {
+            "user": user,
+            "exported_at": _utc_now(),
+            "projects": projects,
+            "datasets": detailed_datasets,
+            "analyses": analyses,
+            "consent_records": consents,
+            "audit_logs": logs,
+        }
+
+    def delete_user_account(self, user_id: str) -> bool:
+        """DPDP Act Right to Erasure (Forgotten): cascade purge of all user records and storage files."""
+        user = self.get_user_by_id(user_id)
+        if not user:
+            return False
+
+        with self._get_connection() as conn:
+            # Foreign keys with ON DELETE CASCADE will purge projects, datasets, versions, reports, analyses
+            conn.execute("DELETE FROM profiles WHERE id = ?", (user_id,))
+            conn.commit()
+
+        # Clean up local storage directory if exists
+        user_storage = LOCAL_STORAGE_DIR / user_id
+        if user_storage.exists() and user_storage.is_dir():
+            import shutil
+            shutil.rmtree(user_storage, ignore_errors=True)
+
+        return True
 
 
 # Singleton Repository Instance

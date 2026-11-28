@@ -255,3 +255,49 @@ class AuditLogResponse(BaseModel):
     ip_address: str | None = None
     created_at: str
 
+
+# ------------------------------------------
+# Authentication & User Account Schemas (M3)
+# ------------------------------------------
+class UserRegisterRequest(BaseModel):
+    email: str = Field(..., min_length=5, max_length=255)
+    password: str = Field(..., min_length=6, max_length=128)
+    full_name: str = Field(default="", max_length=100)
+
+
+class UserLoginRequest(BaseModel):
+    email: str = Field(..., min_length=5, max_length=255)
+    password: str = Field(..., min_length=1, max_length=128)
+
+
+class UserProfileResponse(BaseModel):
+    id: str
+    email: str
+    full_name: str | None = None
+    avatar_url: str | None = None
+    created_at: str
+
+
+class TokenResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    expires_in: int = 3600
+    user: UserProfileResponse
+
+
+class DataExportResponse(BaseModel):
+    user: UserProfileResponse
+    exported_at: str
+    projects: list[dict[str, Any]] = Field(default_factory=list)
+    datasets: list[dict[str, Any]] = Field(default_factory=list)
+    analyses: list[dict[str, Any]] = Field(default_factory=list)
+    consent_records: list[dict[str, Any]] = Field(default_factory=list)
+    audit_logs: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class AccountDeleteResponse(BaseModel):
+    status: str
+    message: str
+    purged_user_id: str
+
+

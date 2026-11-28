@@ -7,7 +7,7 @@ from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from backend.config import settings
-from backend.routers import analyst, cleaning, compliance, datasets, eda, health, profiling, projects
+from backend.routers import analyst, auth, cleaning, compliance, datasets, eda, health, profiling, projects
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
@@ -82,6 +82,7 @@ async def global_exception_handler(request: Request, exc: Exception):
 # 4. Include Routers
 # ------------------------------------------
 app.include_router(health.router)
+app.include_router(auth.router, prefix=settings.API_PREFIX)
 app.include_router(datasets.router, prefix=settings.API_PREFIX)
 app.include_router(profiling.router, prefix=settings.API_PREFIX)
 app.include_router(cleaning.router, prefix=settings.API_PREFIX)

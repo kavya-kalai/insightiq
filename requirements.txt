@@ -13,6 +13,7 @@ uvicorn>=0.30.0
 python-multipart>=0.0.9
 httpx>=0.27.0
 supabase>=2.34.0
+pyjwt>=2.8.0
 
 # AI & LLM Integration (Modern official Google GenAI SDK)
 google-genai>=1.0.0

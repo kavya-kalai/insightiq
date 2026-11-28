@@ -40,5 +40,11 @@ class Settings:
     SUPABASE_SERVICE_ROLE_KEY: str = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
     SUPABASE_STORAGE_BUCKET: str = os.getenv("SUPABASE_STORAGE_BUCKET", "insightiq_datasets")
 
+    # JWT & Authentication (M3)
+    JWT_SECRET: str = os.getenv("JWT_SECRET", "insightiq-secret-key-32-chars-long-development-only-2026")
+    JWT_ALGORITHM: str = "HS256"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24  # 24 hours
+
+
 
 settings = Settings()
