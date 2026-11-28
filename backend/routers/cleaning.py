@@ -86,14 +86,14 @@ def execute_cleaning_pipeline(
         diffs=diffs,
     )
 
-    diff_summary_dict = {
-        "diff_count": len(diffs),
-        "rows_before": len(active_v.df),
-        "rows_after": len(new_version.df),
-        "actions": [d.action_type for d in diffs],
-    }
-
     # Persist version to database & storage
+    diff_summary_dict = {
+        "recipes_count": len(recipes_to_run),
+        "diffs": [
+            {"action": d.action_type, "column": d.column, "details": d.details}
+            for d in diffs
+        ],
+    }
     db.save_version(
         dataset_id=dataset_id,
         version_id=new_version.version_id,

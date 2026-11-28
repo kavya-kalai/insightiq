@@ -47,6 +47,11 @@ data/storage/
 .coverage
 htmlcov/
 
+# Frontend build artifacts
+frontend/node_modules/
+frontend/dist/
+frontend/.env
+
 # IDE & OS
 .vscode/
 .idea/
