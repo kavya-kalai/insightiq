@@ -1,0 +1,84 @@
+# ── InsightIQ — Render Infrastructure-as-Code ────────────────────────────────
+# render.yaml  |  Deploy the full stack with one click
+# Docs: https://render.com/docs/render-yaml-spec
+#
+# Two services:
+#   1. insightiq-api   — FastAPI backend  (Python Web Service via Docker)
+#   2. insightiq-web   — React SPA        (Static Site)
+#
+# IMPORTANT: After creating services from this file you must add the secret
+# env vars in the Render dashboard (they are marked sync: false below).
+# ──────────────────────────────────────────────────────────────────────────────
+
+services:
+
+  # ── 1. FastAPI Backend ──────────────────────────────────────────────────────
+  - type: web
+    name: insightiq-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    region: oregon          # Change to singapore or frankfurt if closer to you
+    plan: free              # Free tier: 512 MB RAM, shared CPU, spins down after 15 min idle
+
+    # Health check — Render pings this to decide if the deploy succeeded
+    healthCheckPath: /health
+
+    envVars:
+      # ── Secrets: set these in Render Dashboard → Environment ──────────────
+      - key: GEMINI_API_KEY
+        sync: false          # Never auto-synced; you paste the value in dashboard
+
+      - key: SUPABASE_URL
+        sync: false
+
+      - key: SUPABASE_KEY
+        sync: false
+
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+
+      - key: JWT_SECRET
+        generateValue: true  # Render auto-generates a secure random string ✓
+
+      # ── Non-secret config: safe to commit ─────────────────────────────────
+      - key: CORS_ORIGINS
+        # Replace with your actual Render static site URL once you have it.
+        # You can also add localhost for local testing.
+        value: "https://insightiq-web.onrender.com,http://localhost:5173"
+
+      - key: ALLOW_ALL_CORS
+        value: "false"
+
+      - key: RATE_LIMIT_PER_MINUTE
+        value: "60"           # More conservative on free tier
+
+      - key: MAX_FILE_SIZE_BYTES
+        value: "26214400"     # 25 MB
+
+      - key: SUPABASE_STORAGE_BUCKET
+        value: "insightiq_datasets"
+
+      - key: PYTHONUNBUFFERED
+        value: "1"
+
+
+  # ── 2. React Frontend (Static Site) ────────────────────────────────────────
+  - type: web
+    name: insightiq-web
+    runtime: static
+    buildCommand: "cd frontend && npm install && npm run build"
+    staticPublishPath: "./frontend/dist"
+    region: oregon
+
+    # SPA fallback: every deep-link (e.g. /health, /analyst) must return
+    # index.html so React Router can render the correct page.
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+
+    envVars:
+      # Vite reads this at BUILD time to embed the API URL in the JS bundle.
+      # Set to the actual URL of insightiq-api once it's deployed.
+      - key: VITE_API_URL
+        value: "https://insightiq-api.onrender.com"

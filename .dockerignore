@@ -1,0 +1,41 @@
+# ── .dockerignore — keep the Docker image lean ────────────────────────────────
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+venv/
+.venv/
+env/
+
+# Secrets — NEVER bake into image
+.env
+.env.local
+*.pem
+*.key
+
+# Local database / uploads (use Supabase storage in production)
+data/uploads/
+data/storage/
+*.db
+*.sqlite
+*.sqlite3
+
+# Frontend — built separately; not needed in the Python image
+frontend/node_modules/
+frontend/dist/
+frontend/.env
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Git
+.git/
+.gitignore
