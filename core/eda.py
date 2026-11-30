@@ -287,6 +287,28 @@ def recommend_chart(
     if type_x in {"categorical", "identifier/text"} and type_y is None:
         return "Categorical Frequency Bar Chart", create_top_categories_chart(df, col_x)
 
+    # Case 2b: Single Datetime Variable -> Monthly event count histogram (Bug Fix #3)
+    if type_x == "datetime" and type_y is None:
+        try:
+            dt_series = pd.to_datetime(df[col_x], errors="coerce").dropna()
+            monthly = dt_series.dt.to_period("M").value_counts().sort_index()
+            monthly_df = pd.DataFrame({
+                "Month": [str(p) for p in monthly.index],
+                "Count": monthly.values,
+            })
+            fig = px.bar(
+                monthly_df,
+                x="Month",
+                y="Count",
+                title=f"Event Count Over Time — {col_x}",
+                color_discrete_sequence=[PRIMARY_COLOR],
+                template=PLOT_THEME,
+            )
+            fig.update_layout(xaxis_tickangle=-45, margin={"l": 40, "r": 40, "t": 50, "b": 60})
+            return "Time-Series Event Count", fig
+        except Exception:
+            pass  # Fall through to default if parsing fails
+
     # Case 3: Datetime + Numeric -> Time Series Trend Line
     if col_y and ((type_x == "datetime" and type_y == "numeric") or (type_x == "numeric" and type_y == "datetime")):
         date_col = col_x if type_x == "datetime" else col_y

@@ -83,19 +83,32 @@ def rule_based_fallback_planner(question: str, df: pd.DataFrame) -> ExecutionPla
         num_match = re.search(r"top\s+(\d+)", q_lower)
         top_n = int(num_match.group(1)) if num_match else 5
 
+        # "highest", "maximum", "most" → rank by max value; default is sum
+        agg_func = "max" if any(w in q_lower for w in ["highest", "maximum", "most expensive", "largest"]) else "sum"
+
         return ExecutionPlan(
             operation="ranking",
             group_column=group_col,
             target_column=target_metric,
-            agg_func="sum",
+            agg_func=agg_func,
             top_n=top_n,
-            reasoning=f"Ranking query for top {top_n} {group_col} by {target_metric}.",
+            reasoning=f"Ranking query for top {top_n} {group_col} by {agg_func} of {target_metric}.",
         )
 
-    # 5. Operation: Simple Aggregation (e.g. "total revenue", "average price")
-    if any(k in q_lower for k in ["total", "sum", "average", "mean", "count", "overall", "how much"]):
+    # 5. Operation: Simple Aggregation (e.g. "total revenue", "average price", "highest price")
+    if any(k in q_lower for k in ["total", "sum", "average", "mean", "count", "overall", "how much",
+                                   "highest", "maximum", "lowest", "minimum", "max", "min"]):
         target_metric = next((c for c in numeric_cols if c.lower() in q_lower), numeric_cols[0] if numeric_cols else "revenue")
-        agg_func = "mean" if any(w in q_lower for w in ["average", "avg", "mean"]) else "sum"
+        if any(w in q_lower for w in ["average", "avg", "mean"]):
+            agg_func = "mean"
+        elif any(w in q_lower for w in ["highest", "maximum", "max", "most"]):
+            agg_func = "max"
+        elif any(w in q_lower for w in ["lowest", "minimum", "min", "least"]):
+            agg_func = "min"
+        elif any(w in q_lower for w in ["count", "how many", "number of"]):
+            agg_func = "count"
+        else:
+            agg_func = "sum"
         return ExecutionPlan(
             operation="aggregate",
             target_column=target_metric,

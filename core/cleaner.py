@@ -212,7 +212,7 @@ def suggest_cleaning_recipes(report: DataHealthReport) -> list[CleaningRecipe]:
                         description=f"Cap extreme {cp.outlier_count} outliers in '{col_name}' at IQR boundaries [{cp.lower_bound}, {cp.upper_bound}]",
                         parameters={"strategy": "clip", "lower": cp.lower_bound, "upper": cp.upper_bound},
                         estimated_impact=f"Caps {cp.outlier_count} extreme values to prevent distribution distortion.",
-                        is_approved=False,  # Unchecked by default so user controls whether to cap
+                        is_approved=True,  # Approved by default — IQR capping is safe and recommended
                     )
                 )
 
