@@ -1,117 +1,254 @@
-# InsightIQ
+# InsightIQ — Autonomous Data Intelligence & Decision Support Platform
 
-> **Tagline:** From Raw Data to Intelligent Decisions
+> **From Raw Data to Intelligent Decisions**
 
-InsightIQ is an AI-powered data intelligence and decision support platform that unifies automated data engineering, statistical profiling, exploratory data analysis (EDA), and evidence-first conversational analytics into one seamless workspace.
-
----
-
-## The Problem We Are Solving
-
-1. **Disconnected Tools:** Modern data workflows force non-technical teams to toggle between spreadsheets, cleaning scripts, BI dashboards, and separate AI chat tools.
-2. **Manual & Fragile Data Prep:** Detecting missing data, duplicate records, mixed date formats, and statistical outliers requires tedious manual coding.
-3. **AI Hallucinations in Analytics:** General LLMs frequently invent fake metrics, fabricate statistics, or write unsafe arbitrary Python code when answering business queries.
-4. **Lack of Decision-Linkage:** Existing BI tools display static retrospective dashboards without actionable explanations or data-driven scenario simulations.
+InsightIQ is a production full-stack web application that unifies automated data profiling, non-destructive cleaning, exploratory analysis, and an evidence-first AI analyst into one seamless workspace — built for the Final Round evaluation of CMR University's B.Tech CSE (Data Science) Product Development project.
 
 ---
 
-## Four Key Differentiators
+## 🌐 Live Deployment
 
-| # | Differentiator | Description |
-|---|---|---|
-| **1** | **Evidence-First Intelligence** | The LLM never invents numbers and never runs arbitrary generated code. Queries are compiled into a safe JSON plan, validated against a strict operation whitelist, executed deterministically via Pandas, and only then explained by the LLM with full calculation evidence. |
-| **2** | **Automated Data Health** | Continuously evaluates dataset quality, generating an interpretable **0–100 Data Health Score** derived from completeness, uniqueness, validity, and consistency dimensions. |
-| **3** | **Decision Intelligence** | *(Planned for Final Round)* What-If Simulation Studio testing operational scenarios (e.g., $+15\%$ marketing budget) with documented statistical models rather than opaque guesses. |
-| **4** | **Unified Analytical Workflow** | End-to-end continuum: `Upload → Profile → Clean → Analyze → Conversational Query → Decide`. |
+| Service | URL |
+|---------|-----|
+| **Frontend (React)** | https://insightiq-web.onrender.com |
+| **Backend API (FastAPI)** | https://insightiq-api-nixg.onrender.com |
+| **API Documentation** | https://insightiq-api-nixg.onrender.com/docs |
+
+> **Free-tier cold start note:** The backend spins down after 15 min of inactivity. If the first request takes ~25 seconds, that is normal. Refresh once and it will respond instantly afterwards.
 
 ---
 
-## Architectural Design
+## 🏗️ Architecture
 
-InsightIQ follows a **strictly decoupled modular architecture**:
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                        USER BROWSER                             │
+│         React 18 + TypeScript + Tailwind CSS + Plotly           │
+│         Vite SPA — served from Render CDN (Static Site)         │
+└──────────────────────────┬──────────────────────────────────────┘
+                           │  HTTPS + JWT Bearer token
+                           ▼
+┌─────────────────────────────────────────────────────────────────┐
+│                     FastAPI BACKEND                             │
+│         Python 3.11 · Uvicorn · Docker on Render Web Service   │
+│                                                                 │
+│  Routers: auth · datasets · profiling · cleaning · eda ·       │
+│           analyst · projects · compliance (DPDP)               │
+│                                                                 │
+│  core/ (framework-independent)                                  │
+│    ingestion.py  profiler.py  cleaner.py  eda.py  analyst/     │
+└──────────┬─────────────────────────┬───────────────────────────┘
+           │                         │
+           ▼                         ▼
+┌─────────────────────┐   ┌─────────────────────────────────────┐
+│  Supabase           │   │  Google Gemini 2.5 Flash API         │
+│  PostgreSQL + RLS   │   │  Evidence-first query planning &     │
+│  Private Storage    │   │  natural-language explanation        │
+│  Auth (optional)    │   └─────────────────────────────────────┘
+└─────────────────────┘
+```
+
+### Key Design Principle
+
+**`core/` is 100% framework-independent.** It has zero imports from FastAPI, React, or Streamlit. Every algorithm — health scoring, cleaning recipes, EDA charts, AI planning — lives here and is tested in isolation. The API layer only wraps it.
+
+---
+
+## 📁 Project Structure
 
 ```
 InsightIQ/
-├── core/                  # Pure, framework-independent analytical engine
-│   ├── ingestion.py       # Safe file upload, parsing, and type inference
-│   ├── profiler.py        # Schema detection, anomaly detection, Health Score (0-100)
-│   ├── cleaner.py         # Non-destructive cleaning recipes & dataset versioning
-│   ├── eda.py             # Statistical summaries & automated Plotly visualization logic
-│   └── analyst/           # Evidence-First AI Analyst (Planner, Validator, Executor)
-├── app/                   # Presentation layer (Streamlit for Round 1 demo)
-│   └── main.py            # Interactive web application & dashboard
-├── data/
-│   ├── sample/            # Built-in realistic datasets with planted anomalies
-│   └── uploads/           # User uploaded datasets (git-ignored)
-├── tests/                 # Unit tests (pytest)
-├── docs/                  # Blueprint, architecture diagrams, and demo materials
-├── requirements.txt       # Python dependencies
-├── .env.example           # Environment variables template
-└── README.md
+├── core/                        # Pure analytical engine (no framework deps)
+│   ├── ingestion.py             # Upload validation, encoding fallback, type inference
+│   ├── profiler.py              # 0–100 Health Score (completeness 30%, uniqueness 25%,
+│   │                            #   validity 25%, uniformity 20%), anomaly detection
+│   ├── cleaner.py               # Non-destructive cleaning recipes, before/after diffs,
+│   │                            #   DatasetVersionManager (immutable version chain)
+│   ├── eda.py                   # Statistical summaries, correlation matrix, auto-chart
+│   └── analyst/
+│       ├── schema.py            # ExecutionPlan Pydantic schema (5 operations whitelist)
+│       ├── planner.py           # Gemini 2.5-flash → JSON plan; rule-based fallback
+│       ├── validator.py         # Column existence + type safety checks
+│       ├── executor.py          # Deterministic Pandas execution (no LLM-generated code)
+│       └── explainer.py        # Gemini explanation of results; template fallback
+│
+├── backend/                     # FastAPI layer (wraps core/, never modifies it)
+│   ├── main.py                  # App factory, CORS, rate limiting, routers
+│   ├── config.py                # Settings from environment variables
+│   ├── auth.py                  # PBKDF2 password hashing, PyJWT token lifecycle
+│   ├── schemas.py               # Pydantic request/response models
+│   ├── dependencies.py          # FastAPI dependency injection (DB, store)
+│   ├── db/
+│   │   ├── repository.py        # DatabaseRepository — SQLite fallback + Supabase cloud
+│   │   └── supabase_client.py   # Supabase client factory
+│   ├── migrations/
+│   │   └── 001_initial_schema.sql  # 8 tables + RLS policies + storage bucket config
+│   └── routers/
+│       ├── health.py            # GET /health
+│       ├── auth.py              # Register, login, logout, /me, DPDP export/erasure
+│       ├── datasets.py          # Upload, list, versions, switch
+│       ├── profiling.py         # Data health report
+│       ├── cleaning.py          # Recipes, execute pipeline
+│       ├── eda.py               # Summary stats, correlations, chart recommendation
+│       ├── analyst.py           # AI question answering
+│       ├── projects.py          # Project CRUD
+│       └── compliance.py        # DPDP Act 2023 consent records
+│
+├── frontend/                    # React 18 + TypeScript + Tailwind CSS SPA
+│   ├── src/
+│   │   ├── api.ts               # Typed Axios client for all backend endpoints
+│   │   ├── App.tsx              # Router + providers
+│   │   ├── context/AuthContext  # JWT state, login/logout
+│   │   ├── components/          # AppLayout, Sidebar, ProtectedRoute
+│   │   └── pages/
+│   │       ├── LoginPage        # Register / Login with JWT
+│   │       ├── ProjectsPage     # Project grid + create modal
+│   │       ├── DatasetsPage     # File upload dropzone + dataset list
+│   │       ├── HealthPage       # 5 score cards + anomaly list + column table
+│   │       ├── CleanPage        # Recipe checkboxes + before/after health delta
+│   │       ├── EDAPage          # Plotly charts (numeric, categorical, correlation)
+│   │       ├── AnalystPage      # Demo chips + AI answer with chart
+│   │       └── VersionsPage     # Immutable version timeline + switch
+│   └── vite.config.ts           # Vite + dev proxy
+│
+├── tests/                       # 61 pytest tests (all passing)
+├── Dockerfile                   # Python 3.11-slim; CMD uvicorn ... --port $PORT
+├── render.yaml                  # Render IaC: 2 services (backend Docker + static site)
+├── .dockerignore
+├── .env.example                 # Template for local development
+└── requirements.txt
 ```
 
-> **Why this matters for the viva:** All data algorithms reside in `core/` with zero dependency on the UI framework. This guarantees that transitioning from Streamlit to a FastAPI backend + React/TypeScript frontend for the final evaluation requires zero changes to core analytical algorithms.
-
 ---
 
-## Scope Matrix: Round 1 Prototype vs. Final Scope
+## ⚙️ Local Development Setup
 
-| Capability | Round 1 Prototype (Active Scope) | Planned Final Scope (16-Week Roadmap) |
-|---|---|---|
-| **Data Ingestion** | CSV & Excel upload, file size limits ($\le 25\text{ MB}$), type verification | Database connectors (PostgreSQL, Snowflake, BigQuery) |
-| **Data Quality** | 0–100 Health Score, missing values, duplicates, outliers (IQR), format errors | Automated continuous anomaly monitoring & Drift alerts |
-| **Data Cleaning** | Interactive fix recommendations, before/after diffs, dataset versioning | Multi-table joins, regex rule engines, automated pipelines |
-| **Exploratory Analysis** | Automated distributions, correlation heatmaps, trend lines, auto-chart selection | Interactive pivot tables, geospatial heatmaps |
-| **AI Analyst** | Evidence-first query planner (5 core operations: aggregate, rank, trend, correlation, group comparison) with strict JSON validation & graceful fallbacks | Multi-turn memory, cross-dataset querying, automated report authoring |
-| **ML & Simulation** | *Out of Scope (demonstrated in architecture slides)* | Time-series forecasting (Prophet/ARIMA), K-Means clustering, Churn classifier, What-If Studio |
-| **Platform / Architecture**| Streamlit + Python 3.10+ | FastAPI + React (TypeScript) + Tailwind CSS + PostgreSQL + DPDP Compliance |
-
----
-
-## Quickstart & Setup
-
-### 1. Prerequisites
-- Python 3.10 or higher
+### Prerequisites
+- Python 3.10+
+- Node.js 18+
 - Git
 
-### 2. Setup Virtual Environment
+### 1. Clone & install Python dependencies
+
 ```bash
-# Clone the repository
-git clone <your-repo-url>
+git clone https://github.com/kavya-kalai/insightiq.git
 cd insightiq
-
-# Create and activate virtual environment
-python -m venv venv
-
-# Windows:
-.\venv\Scripts\activate
-
-# macOS / Linux:
-source venv/bin/activate
-```
-
-### 3. Install Dependencies
-```bash
 pip install -r requirements.txt
 ```
 
-### 4. Configure API Keys
-Copy `.env.example` to `.env` and add your Google Gemini API key:
+### 2. Configure environment variables
+
 ```bash
 cp .env.example .env
-```
-Inside `.env`:
-```ini
-GEMINI_API_KEY=AIzaSy...your_actual_key_here
+# Edit .env and fill in:
+#   GEMINI_API_KEY   — from https://aistudio.google.com
+#   SUPABASE_URL     — from Supabase project Settings → API
+#   SUPABASE_KEY     — anon/publishable key
+#   SUPABASE_SERVICE_ROLE_KEY — secret key
+#   JWT_SECRET       — any long random string
 ```
 
-### 5. Run the Application
+### 3. Run the FastAPI backend
+
 ```bash
-streamlit run app/main.py
+uvicorn backend.main:app --reload --port 8000
+# API docs: http://localhost:8000/docs
 ```
 
-### 6. Run Test Suite
+### 4. Run the React frontend
+
+```bash
+cd frontend
+npm install
+npm run dev
+# App: http://localhost:5173
+```
+
+### 5. Run all tests
+
 ```bash
 pytest tests/ -v
+# Expected: 61 passed
 ```
 
+---
+
+## 🚀 Deployment (Render)
+
+Both services are defined in [`render.yaml`](./render.yaml).
+
+| Service | Type | Config |
+|---------|------|--------|
+| `insightiq-api` | Docker Web Service | `Dockerfile` at repo root; `$PORT` injected by Render |
+| `insightiq-web` | Static Site | `cd frontend && npm install && npm run build`; publish `frontend/dist` |
+
+**Required environment variables on Render (backend):**
+`GEMINI_API_KEY`, `SUPABASE_URL`, `SUPABASE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `JWT_SECRET`, `CORS_ORIGINS`
+
+**Required environment variables on Render (frontend):**
+`VITE_API_URL=https://insightiq-api-nixg.onrender.com`
+
+---
+
+## ✅ Feature Status
+
+### DONE (deployed and working)
+
+| Feature | Evidence |
+|---------|----------|
+| File upload (CSV/Excel, ≤ 25 MB) | `core/ingestion.py`, `POST /api/datasets/upload` |
+| 0–100 Data Health Score | `core/profiler.py`, `GET /api/datasets/{id}/profile` |
+| Non-destructive cleaning recipes | `core/cleaner.py`, `POST /api/datasets/{id}/cleaning/execute` |
+| Dataset version manager | `core/cleaner.py::DatasetVersionManager`, `GET /api/datasets/{id}/versions` |
+| Automated EDA (stats + charts) | `core/eda.py`, `GET /api/datasets/{id}/eda/summary` |
+| Auto-chart recommendation | `core/eda.py::recommend_chart()` — 6 chart types |
+| AI Analyst (5 operations) | `core/analyst/`, `POST /api/datasets/{id}/analyst/ask` |
+| Gemini 2.5-flash integration | `core/analyst/planner.py` + rule-based fallback |
+| JWT authentication | `backend/auth.py`, `/api/auth/register`, `/api/auth/login` |
+| Project workspaces | `/api/projects` CRUD |
+| Supabase PostgreSQL + RLS | `backend/db/repository.py`, `migrations/001_initial_schema.sql` |
+| DPDP Act compliance | `/api/auth/data-export`, `/api/auth/account` DELETE |
+| React SPA (8 pages) | `frontend/src/pages/` |
+| Render deployment | Live at links above |
+| 61 unit tests passing | `pytest tests/ -q` |
+
+### PLANNED (architecture documented, not built)
+
+| Feature | Reason deferred |
+|---------|----------------|
+| K-Means customer segmentation | Time constraint (1-week build window) |
+| Sales forecasting (ARIMA/Prophet) | Time constraint |
+| Multi-turn conversational memory | Requires session state store |
+| Cross-dataset querying | Requires query federation layer |
+| Geospatial heatmaps | Requires PostGIS or external map API |
+| What-If Simulation Studio | Full sub-system; planned for 16-week roadmap |
+| PostgreSQL connector (live DB sync) | Needs Supabase Edge Functions |
+
+---
+
+## 🔒 Security
+
+- API keys only in environment variables — never committed
+- File type and size validated server-side before any processing
+- LLM **never** computes numbers and **never** runs generated code
+- Parameterised queries; no raw SQL string interpolation
+- Row Level Security on every Supabase table
+- Dataset contents never logged
+
+---
+
+## 👥 Team
+
+**CMR University — B.Tech CSE (Data Science), 2024–2028**
+
+| Name | Role |
+|------|------|
+| Kavya K | Full-stack development, AI integration, deployment |
+| *(Team Member 2)* | *(role)* |
+| *(Team Member 3)* | *(role)* |
+
+---
+
+## 📄 License
+
+Academic project — CMR University. Not licensed for commercial use.
